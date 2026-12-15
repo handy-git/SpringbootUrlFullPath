@@ -75,6 +75,9 @@ class JavaMappingUrlProvider : CodeVisionProvider<Unit> {
         val getMapping = annotations.find {
             it.qualifiedName == "org.springframework.web.bind.annotation.GetMapping"
                     || it.qualifiedName == "org.springframework.web.bind.annotation.PostMapping"
+                    || it.qualifiedName == "org.springframework.web.bind.annotation.PutMapping"
+                    || it.qualifiedName == "org.springframework.web.bind.annotation.DeleteMapping"
+                    || it.qualifiedName == "org.springframework.web.bind.annotation.PatchMapping"
                     || it.qualifiedName == "org.springframework.web.bind.annotation.RequestMapping"
         }
             ?: return null

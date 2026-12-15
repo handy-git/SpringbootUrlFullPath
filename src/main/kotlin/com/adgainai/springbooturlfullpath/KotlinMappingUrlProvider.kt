@@ -80,7 +80,7 @@ class KotlinMappingUrlProvider : CodeVisionProvider<Unit> {
         computeUrl: List<String>,
         prefix: String
     ): Pair<TextRange, CodeVisionEntry>? {
-        val supportedMappings = setOf("GetMapping", "PostMapping", "RequestMapping")
+        val supportedMappings = setOf("GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "RequestMapping")
 
         val getMapping = annotations.find {
             supportedMappings.contains(
@@ -121,7 +121,7 @@ class KotlinMappingUrlProvider : CodeVisionProvider<Unit> {
         computeUrl: List<String>,
         prefix: String
     ): Pair<TextRange, CodeVisionEntry>? {
-        val supportedMappings = setOf("GetMapping", "PostMapping", "RequestMapping")
+        val supportedMappings = setOf("GetMapping", "PostMapping", "PutMapping", "DeleteMapping", "PatchMapping", "RequestMapping")
 
         val getMapping = annotationEntries.find {
             it.shortName?.asString() in supportedMappings
