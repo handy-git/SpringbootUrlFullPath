@@ -6,6 +6,7 @@ on:
       - main
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
+      - 'openidea-v[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
     inputs:
       tag:
@@ -36,6 +37,8 @@ jobs:
     outputs:
       intellij_version: ${{ steps.vars.outputs.intellij_version }}
       java: ${{ steps.vars.outputs.java }}
+      openidea_id: ${{ steps.vars.outputs.openidea_id }}
+      openidea_publisher: ${{ steps.vars.outputs.openidea_publisher }}
       openidea_version: ${{ steps.vars.outputs.openidea_version }}
       release_tag: ${{ steps.vars.outputs.release_tag }}
       prerelease: ${{ steps.vars.outputs.prerelease }}
@@ -57,10 +60,15 @@ jobs:
           INTELLIJ_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts | head -1)
           JAVA_VERSION=$(sed -n 's/^ *sourceCompatibility = "\([0-9]*\)".*$/\1/p' build.gradle.kts | head -1)
           JAVA_VERSION=${JAVA_VERSION:-21}
-          OPENIDEA_VERSION=$(git show FETCH_HEAD:plugin.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+          OPENIDEA_MANIFEST=$(git show FETCH_HEAD:plugin.toml)
+          OPENIDEA_ID=$(printf '%s\n' "$OPENIDEA_MANIFEST" | sed -n 's/^id = "\(.*\)"$/\1/p' | head -1)
+          OPENIDEA_VERSION=$(printf '%s\n' "$OPENIDEA_MANIFEST" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+          OPENIDEA_PUBLISHER=${OPENIDEA_ID%%.*}
 
           test -n "$INTELLIJ_VERSION"
+          test -n "$OPENIDEA_ID"
           test -n "$OPENIDEA_VERSION"
+          test -n "$OPENIDEA_PUBLISHER"
 
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             RELEASE_TAG=${TAG_INPUT:-"release-${INTELLIJ_VERSION}-openidea-${OPENIDEA_VERSION}-build.${GITHUB_RUN_NUMBER}"}
@@ -68,18 +76,32 @@ jobs:
           elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             RELEASE_TAG="$GITHUB_REF_NAME"
             PRERELEASE=false
-            if [ "$RELEASE_TAG" != "$INTELLIJ_VERSION" ]; then
-              echo "::error::tag($RELEASE_TAG) 与 build.gradle.kts 的 version($INTELLIJ_VERSION) 不一致"
-              exit 1
-            fi
           else
             RELEASE_TAG="main-${INTELLIJ_VERSION}-openidea-${OPENIDEA_VERSION}-build.${GITHUB_RUN_NUMBER}"
             PRERELEASE=true
           fi
 
+          case "$RELEASE_TAG" in
+            openidea-v*)
+              TAG_VERSION="${RELEASE_TAG#openidea-v}"
+              if [ "$TAG_VERSION" != "$OPENIDEA_VERSION" ]; then
+                echo "::error::tag($RELEASE_TAG) 与 openidea 分支 plugin.toml 的 version($OPENIDEA_VERSION) 不一致"
+                exit 1
+              fi
+              ;;
+            *)
+              if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$RELEASE_TAG" != "$INTELLIJ_VERSION" ]; then
+                echo "::error::tag($RELEASE_TAG) 与 build.gradle.kts 的 version($INTELLIJ_VERSION) 不一致"
+                exit 1
+              fi
+              ;;
+          esac
+
           {
             echo "intellij_version=$INTELLIJ_VERSION"
             echo "java=$JAVA_VERSION"
+            echo "openidea_id=$OPENIDEA_ID"
+            echo "openidea_publisher=$OPENIDEA_PUBLISHER"
             echo "openidea_version=$OPENIDEA_VERSION"
             echo "release_tag=$RELEASE_TAG"
             echo "prerelease=$PRERELEASE"
@@ -91,6 +113,8 @@ jobs:
             echo "### Release 解析结果"
             echo "- IntelliJ 版本：${{ steps.vars.outputs.intellij_version }}"
             echo "- OpenIDEA 版本：${{ steps.vars.outputs.openidea_version }}"
+            echo "- OpenIDEA 插件 ID：${{ steps.vars.outputs.openidea_id }}"
+            echo "- OpenIDEA 发布者：${{ steps.vars.outputs.openidea_publisher }}"
             echo "- JDK：${{ steps.vars.outputs.java }}"
             echo "- Release tag：${{ steps.vars.outputs.release_tag }}"
             echo "- 预发布：${{ steps.vars.outputs.prerelease }}"
@@ -149,6 +173,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       OPENIDEA_CLI_VERSION: 0.1.61
+      OPENIDEA_PUBLISHER: ${{ needs.resolve.outputs.openidea_publisher }}
     steps:
       - name: Checkout OpenIDEA branch
         uses: actions/checkout@v7
@@ -202,10 +227,27 @@ jobs:
 
       - name: Pack plugin
         id: pack
+        env:
+          OPENIDEA_SIGNING_KEY: ${{ secrets.OPENIDEA_SIGNING_KEY }}
+          REQUIRE_SIGNATURE: ${{ needs.resolve.outputs.prerelease == 'false' }}
         run: |
+          set -euo pipefail
           mkdir -p release
-          PACKAGE="release/SpringbootUrlFullPath-${{ needs.resolve.outputs.openidea_version }}.oiplugin"
-          openidea-plugin pack openidea --out "$PACKAGE"
+          PACKAGE="release/${{ needs.resolve.outputs.openidea_id }}-${{ needs.resolve.outputs.openidea_version }}.oiplugin"
+          ARGS=(openidea-plugin pack openidea --out "$PACKAGE")
+          if [ -n "$OPENIDEA_SIGNING_KEY" ]; then
+            KEY_FILE="$RUNNER_TEMP/openidea-publisher.key"
+            trap 'rm -f "$KEY_FILE"' EXIT
+            printf '%s' "$OPENIDEA_SIGNING_KEY" > "$KEY_FILE"
+            chmod 600 "$KEY_FILE"
+            ARGS+=(--key "$KEY_FILE" --publisher "$OPENIDEA_PUBLISHER")
+          elif [ "$REQUIRE_SIGNATURE" = "true" ]; then
+            echo "::error::缺少 Actions Secret OPENIDEA_SIGNING_KEY，正式版必须签名"
+            exit 1
+          else
+            echo "::warning::未配置 Actions Secret OPENIDEA_SIGNING_KEY，本预发布包未签名"
+          fi
+          "${ARGS[@]}"
           openidea-plugin check "$PACKAGE"
           echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
 
@@ -252,6 +294,10 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$PRERELEASE" = "false" ]; then
+              echo "::error::正式版 Release $TAG 已存在，禁止覆盖已发布资产；请递增版本号"
+              exit 1
+            fi
             gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
             exit 0
           fi
