@@ -1,3 +1,4 @@
+use crate::syntax::Annotation;
 use openidea_plugin::host;
 
 #[derive(Clone, Debug)]
@@ -75,7 +76,7 @@ impl WrapperMappings {
         })
     }
 
-    pub fn field_for_annotations(&self, annotations: &[crate::source::Annotation]) -> Option<String> {
+    pub fn field_for_annotations(&self, annotations: &[Annotation]) -> Option<String> {
         annotations.iter().find_map(|annotation| {
             self.field_for(&annotation.name).map(str::to_owned)
         })

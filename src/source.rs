@@ -615,13 +615,12 @@ fn classify_header(
         }
     }
 
-    let mut paren = 0usize;
     let mut bracket = 0usize;
     let mut angle = 0usize;
     let mut candidate_open = None;
     for (position, token_index) in signature.iter().enumerate() {
         let token = &tokens[*token_index];
-        if token.is_symbol("(") && paren == 0 && bracket == 0 && angle == 0 {
+        if token.is_symbol("(") && bracket == 0 && angle == 0 {
             candidate_open = Some((position, *token_index));
             break;
         }
@@ -1243,7 +1242,7 @@ fn add_bodyless_types(
     }
 }
 
-fn next_uncovered(tokens: &[Token], covered: &[bool], start: usize, end: usize) -> Option<usize> {
+fn next_uncovered(_tokens: &[Token], covered: &[bool], start: usize, end: usize) -> Option<usize> {
     (start..end).find(|index| !covered[*index])
 }
 
@@ -1333,8 +1332,8 @@ fn parse_java_fields(
     close: usize,
 ) -> Vec<FieldDecl> {
     let mut fields = Vec::new();
-    let mut indices = Vec::new();
-    let mut annotations_here = Vec::new();
+    let mut indices: Vec<usize> = Vec::new();
+    let mut annotations_here: Vec<Annotation> = Vec::new();
     let mut paren = 0usize;
     let mut bracket = 0usize;
     let mut angle = 0usize;
