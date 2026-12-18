@@ -1,0 +1,105 @@
+id = "adgainai.springbooturlfullpath"
+name = "SpringbootUrlFullPath"
+version = "0.1.0"
+description = "Show clickable Spring Boot mapping URLs, generate curl commands, select Java/Kotlin methods, highlight brace blocks, resize tool windows, and open README when the editor is empty."
+authors = ["codeman"]
+icon = "icons/web.svg"
+engines.openidea = "^1.24"
+wasm = "dist/plugin.wasm"
+activation = [
+    "on-command:*",
+    "on-event:file-closed",
+    "on-event:editor-focused",
+    "on-event:settings-changed",
+    "on-event:caret-moved",
+]
+
+[capabilities]
+required = ["project.read", "editor.read", "clipboard", "events"]
+optional = ["project.write", "ide.commands"]
+
+[capabilities.reasons]
+"project.write" = "Creates README.md when automatic README opening is enabled and no file is open."
+"ide.commands" = "Invokes OpenIDEA's built-in tool-window resize commands."
+
+[contributes.settings]
+title = "Springboot URL Full Path"
+schema = "settings.schema.json"
+
+[[contributes.providers]]
+kinds = ["code-lenses", "gutter-actions"]
+languages = ["java", "kotlin"]
+
+[[contributes.markerIcons]]
+id = "curl"
+icon = "icons/curl.svg"
+
+[[contributes.commands]]
+id = "springboot.copy-mapping-url"
+title = "Copy Mapping URL"
+icon = "icons/web.svg"
+
+[[contributes.commands]]
+id = "springboot.generate-curl"
+title = "Generate curl"
+
+[[contributes.commands]]
+id = "springboot.select-method"
+title = "Get Method at Caret"
+
+[[contributes.commands]]
+id = "springboot.select-method-body"
+title = "Get Method Body at Caret"
+
+[[contributes.commands]]
+id = "springboot.select-method-body-content"
+title = "Get Method Body Content at Caret"
+
+[[contributes.commands]]
+id = "springboot.resize-left"
+title = "resizeLeft"
+
+[[contributes.commands]]
+id = "springboot.resize-right"
+title = "resizeRight"
+
+[[contributes.commands]]
+id = "springboot.resize-up"
+title = "resizeUp"
+
+[[contributes.commands]]
+id = "springboot.resize-down"
+title = "resizeDown"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.select-method"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.select-method-body"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.select-method-body-content"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.resize-left"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.resize-right"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.resize-up"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "springboot.resize-down"
+
+[[contributes.keymaps]]
+command = "springboot.resize-left"
+key = "Alt+H"
+mac = "Alt+H"

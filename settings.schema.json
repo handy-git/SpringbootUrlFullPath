@@ -1,0 +1,56 @@
+{
+  "properties": {
+    "prefix": {
+      "type": "string",
+      "title": "URL Prefix",
+      "description": "Prefix displayed in mapping code lenses and copied with mapping URLs.",
+      "group": "Mapping URL",
+      "default": ""
+    },
+    "wrapperMappings": {
+      "type": "array",
+      "title": "Curl Annotation Mappings",
+      "description": "Annotations treated as request-body wrappers and their JSON field names.",
+      "group": "Curl",
+      "items": {
+        "type": "object",
+        "properties": {
+          "annotation": {
+            "type": "string",
+            "title": "Annotation",
+            "default": ""
+          },
+          "field": {
+            "type": "string",
+            "title": "JSON Field",
+            "default": ""
+          }
+        }
+      },
+      "default": [
+        {
+          "annotation": "XXX",
+          "field": "_body"
+        },
+        {
+          "annotation": "Biz",
+          "field": "bizData"
+        }
+      ]
+    },
+    "gutterHighlightCurrentBlock": {
+      "type": "boolean",
+      "title": "Highlight Current Brace Block",
+      "description": "Highlights the editor lines inside the nearest brace block at the caret.",
+      "group": "Editor",
+      "default": false
+    },
+    "autoFile": {
+      "type": "boolean",
+      "title": "Open README When No File Is Open",
+      "description": "Opens the root README.md, creating it when missing, if the editor has no open file.",
+      "group": "Startup",
+      "default": false
+    }
+  }
+}
