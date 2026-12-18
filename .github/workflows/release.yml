@@ -1,0 +1,280 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag（留空自动生成预发布 tag）'
+        required: false
+        type: string
+      prerelease:
+        description: '作为预发布'
+        required: true
+        default: true
+        type: boolean
+      notes:
+        description: 'Release 正文，留空则自动生成'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve Versions
+    runs-on: ubuntu-latest
+    outputs:
+      intellij_version: ${{ steps.vars.outputs.intellij_version }}
+      java: ${{ steps.vars.outputs.java }}
+      openidea_version: ${{ steps.vars.outputs.openidea_version }}
+      release_tag: ${{ steps.vars.outputs.release_tag }}
+      prerelease: ${{ steps.vars.outputs.prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve versions and release tag
+        id: vars
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          PRERELEASE_INPUT: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin openidea
+
+          INTELLIJ_VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts | head -1)
+          JAVA_VERSION=$(sed -n 's/^ *sourceCompatibility = "\([0-9]*\)".*$/\1/p' build.gradle.kts | head -1)
+          JAVA_VERSION=${JAVA_VERSION:-21}
+          OPENIDEA_VERSION=$(git show FETCH_HEAD:plugin.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+
+          test -n "$INTELLIJ_VERSION"
+          test -n "$OPENIDEA_VERSION"
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            RELEASE_TAG=${TAG_INPUT:-"release-${INTELLIJ_VERSION}-openidea-${OPENIDEA_VERSION}-build.${GITHUB_RUN_NUMBER}"}
+            PRERELEASE=${PRERELEASE_INPUT:-true}
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            RELEASE_TAG="$GITHUB_REF_NAME"
+            PRERELEASE=false
+            if [ "$RELEASE_TAG" != "$INTELLIJ_VERSION" ]; then
+              echo "::error::tag($RELEASE_TAG) 与 build.gradle.kts 的 version($INTELLIJ_VERSION) 不一致"
+              exit 1
+            fi
+          else
+            RELEASE_TAG="main-${INTELLIJ_VERSION}-openidea-${OPENIDEA_VERSION}-build.${GITHUB_RUN_NUMBER}"
+            PRERELEASE=true
+          fi
+
+          {
+            echo "intellij_version=$INTELLIJ_VERSION"
+            echo "java=$JAVA_VERSION"
+            echo "openidea_version=$OPENIDEA_VERSION"
+            echo "release_tag=$RELEASE_TAG"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write summary
+        run: |
+          {
+            echo "### Release 解析结果"
+            echo "- IntelliJ 版本：${{ steps.vars.outputs.intellij_version }}"
+            echo "- OpenIDEA 版本：${{ steps.vars.outputs.openidea_version }}"
+            echo "- JDK：${{ steps.vars.outputs.java }}"
+            echo "- Release tag：${{ steps.vars.outputs.release_tag }}"
+            echo "- 预发布：${{ steps.vars.outputs.prerelease }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  intellij:
+    name: Build IntelliJ Plugin
+    needs:
+      - resolve
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ needs.resolve.outputs.java }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build plugin
+        run: |
+          chmod +x gradlew
+          ./gradlew buildPlugin
+
+      - name: Inspect plugin.xml
+        run: |
+          NAME="${GITHUB_REPOSITORY##*/}"
+          ZIP=$(ls build/distributions/*.zip | head -1)
+          JAR=$(unzip -Z1 "$ZIP" | grep -E "^[^/]+/lib/${NAME}-[^/]+\.jar$" | head -1)
+          echo "产物：$ZIP"
+          echo "插件 jar：$JAR"
+          unzip -p "$ZIP" "$JAR" > /tmp/plugin.jar
+          unzip -p /tmp/plugin.jar META-INF/plugin.xml > /tmp/plugin.xml
+          if grep -q 'until-build' /tmp/plugin.xml; then
+            echo "::warning::plugin.xml 含 until-build，高于该上界的 IDE 无法安装"
+          fi
+          grep -oE '(since|until)-build="[^"]*"' /tmp/plugin.xml || true
+
+      - name: Upload IntelliJ package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-intellij
+          path: build/distributions/*.zip
+          if-no-files-found: error
+
+  openidea:
+    name: Build OpenIDEA Plugin
+    needs:
+      - resolve
+    runs-on: ubuntu-latest
+    env:
+      OPENIDEA_CLI_VERSION: 0.1.61
+    steps:
+      - name: Checkout OpenIDEA branch
+        uses: actions/checkout@v7
+        with:
+          ref: openidea
+          path: openidea
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: wasm32-wasip2
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: openidea
+          key: openidea-plugin-${{ env.OPENIDEA_CLI_VERSION }}
+
+      - name: Install OpenIDEA plugin CLI
+        run: |
+          set -euo pipefail
+          URL="https://github.com/l0ng-ai/openidea/releases/download/v${OPENIDEA_CLI_VERSION}/openidea-plugin-linux-x86_64.gz"
+          if curl -fsSL "$URL" -o /tmp/openidea-plugin.gz \
+            && gzip -dc /tmp/openidea-plugin.gz > /tmp/openidea-plugin \
+            && chmod +x /tmp/openidea-plugin \
+            && /tmp/openidea-plugin --version; then
+            sudo install -m 0755 /tmp/openidea-plugin /usr/local/bin/openidea-plugin
+          else
+            cargo install --locked --git https://github.com/l0ng-ai/openidea \
+              --tag "v${OPENIDEA_CLI_VERSION}" ide-host --bin openidea-plugin
+          fi
+          openidea-plugin --version
+
+      - name: Build plugin
+        run: |
+          set +e
+          CARGO_TERM_COLOR=never openidea-plugin build openidea 2>&1 | tee openidea/build.log
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            {
+              echo "### OpenIDEA build failed"
+              echo '```text'
+              tail -n 120 openidea/build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            MESSAGE=$(tail -n 40 openidea/build.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error title=OpenIDEA build failed::$MESSAGE"
+          fi
+          exit "$STATUS"
+
+      - name: Pack plugin
+        id: pack
+        run: |
+          mkdir -p release
+          PACKAGE="release/SpringbootUrlFullPath-${{ needs.resolve.outputs.openidea_version }}.oiplugin"
+          openidea-plugin pack openidea --out "$PACKAGE"
+          openidea-plugin check "$PACKAGE"
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload OpenIDEA package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-openidea
+          path: ${{ steps.pack.outputs.package }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish Release
+    needs:
+      - resolve
+      - intellij
+      - openidea
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: release
+          merge-multiple: true
+
+      - name: Validate packages
+        run: |
+          test "$(find release -maxdepth 1 -name '*.zip' | wc -l)" -eq 1
+          test "$(find release -maxdepth 1 -name '*.oiplugin' | wc -l)" -eq 1
+          ls -lh release
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve.outputs.release_tag }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+          NOTES_INPUT: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            TARGET=()
+          else
+            TARGET=(--target "$GITHUB_SHA")
+          fi
+
+          NOTES_ARGS=(--generate-notes)
+          if [ -n "$NOTES_INPUT" ]; then
+            NOTES_ARGS=(--notes "$NOTES_INPUT")
+          fi
+
+          EXTRA_ARGS=()
+          if [ "$PRERELEASE" = "true" ]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+
+          gh release create "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            "${TARGET[@]}" \
+            "${NOTES_ARGS[@]}" \
+            "${EXTRA_ARGS[@]}"
