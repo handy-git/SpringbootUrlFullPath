@@ -1,10 +1,12 @@
-id = "adgainai.springbooturlfullpath"
+id = "handy.springbooturlfullpath"
 name = "SpringbootUrlFullPath"
 version = "0.1.0"
 description = "Show clickable Spring Boot mapping URLs, generate curl commands, select Java/Kotlin methods, highlight brace blocks, resize tool windows, and open README when the editor is empty."
 authors = ["codeman"]
+license = "Apache-2.0"
 icon = "icons/web.svg"
 engines.openidea = "^1.24"
+categories = ["frameworks", "tools"]
 wasm = "dist/plugin.wasm"
 activation = [
     "on-command:*",

@@ -13,6 +13,8 @@
 
 ## 环境与安装
 
+- 插件 ID：`handy.springbooturlfullpath`
+- 发布者：`handy`
 - 目标版本：本机 OpenIDEA `0.1.61`，插件 API `^1.24`。
 - Rust 最低版本：`1.88`（代码使用 edition 2024 与 let-chain）。
 - 项目根目录即插件目录。已安装 OpenIDEA 插件 CLI 后，在仓库根目录执行：
@@ -22,7 +24,7 @@ openidea-plugin build
 openidea-plugin link
 ```
 
-`main` 分支的统一 Release 工作流会同时构建本分支的 `.oiplugin`。也可以从 GitHub Releases 下载后，通过 OpenIDEA 的 `Settings › Plugins › Install Plugin from Package File…` 安装。当前工作流产物未签名，OpenIDEA 会显示未签名提示。
+`main` 分支的统一 Release 工作流会同时构建本分支的 `.oiplugin`；`openidea-v*` 标签发布的正式包由发布者 `handy` 签名。可以从 GitHub Releases 下载后，通过 OpenIDEA 的 `Settings › Plugins › Install Plugin from Package File…` 安装。未签名的预发布包安装时，OpenIDEA 会显示未签名提示。
 
 ## 插件能力
 
@@ -55,3 +57,7 @@ openidea-plugin link
 - 同一项目多窗口在 600ms 内同时关闭文件时，自动 README 定时检查可能被合并到其中一个窗口，因为 OpenIDEA 的调用上下文不提供窗口 ID。
 - 多项目存在同名 DTO 时按当前文件包名、导入与索引结果近似匹配；运行配置按项目文件读取，不等同于 IntelliJ `RunManager`。
 - Code Lens、Gutter 与光标停止事件都会重新扫描当前文档；超大文件可能出现可感知延迟。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](LICENSE)。
