@@ -1,6 +1,6 @@
 # SpringbootUrlFullPath
 
-本分支提供 SpringbootUrlFullPath 的 OpenIDEA 插件实现，同时保留原有 IntelliJ 插件 Kotlin 源码。
+本分支仅提供 SpringbootUrlFullPath 的 OpenIDEA 插件实现。
 
 ## 功能
 
@@ -22,9 +22,7 @@ openidea-plugin build
 openidea-plugin link
 ```
 
-本分支未执行上述构建、检查或运行验证，请在本地安装后验证。
-
-也可以等待 `openidea` 分支的 `Build OpenIDEA Plugin` 工作流完成后，从 GitHub Releases 下载 `.oiplugin`，再通过 OpenIDEA 的 `Settings › Plugins › Install Plugin from Package File…` 安装。当前工作流产物未签名，OpenIDEA 会显示未签名提示。
+`main` 分支的统一 Release 工作流会同时构建本分支的 `.oiplugin`。也可以从 GitHub Releases 下载后，通过 OpenIDEA 的 `Settings › Plugins › Install Plugin from Package File…` 安装。当前工作流产物未签名，OpenIDEA 会显示未签名提示。
 
 ## 插件能力
 
