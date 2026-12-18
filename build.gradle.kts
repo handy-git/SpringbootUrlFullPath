@@ -17,7 +17,6 @@ repositories {
 dependencies {
     intellijPlatform {
         intellijIdeaUltimate("2026.2")
-//        create("IU", "2025.1")
 
          bundledPlugin("com.intellij.java")
          bundledPlugin("org.jetbrains.kotlin")
@@ -49,7 +48,4 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
     }
-}
-dependencies{
-    implementation("com.ctrip.framework.apollo:apollo-openapi:2.2.0")
 }

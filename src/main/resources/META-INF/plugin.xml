@@ -65,8 +65,6 @@
 
         <postStartupActivity
                 implementation="com.adgainai.springbooturlfullpath.autofile.AutoOpenDefaultFileActivity"/>
-        <fileEditorProvider
-                implementation="com.adgainai.springbooturlfullpath.autofile.DefaultWelcomeFileEditorProvider"/>
 
 
     </extensions>
