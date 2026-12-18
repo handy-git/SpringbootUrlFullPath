@@ -57,7 +57,21 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build plugin
-        run: openidea-plugin build
+        run: |
+          set +e
+          CARGO_TERM_COLOR=never openidea-plugin build 2>&1 | tee build.log
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            {
+              echo "### OpenIDEA build failed"
+              echo '```text'
+              tail -n 120 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            MESSAGE=$(tail -n 40 build.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error title=OpenIDEA build failed::$MESSAGE"
+          fi
+          exit "$STATUS"
 
       - name: Pack plugin
         id: pack
